@@ -1,0 +1,16 @@
+[project]
+name = "doc-reader"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "matplotlib>=3.11.2",
+    "opencv-python>=5.1.0.95",
+    "pillow>=13.0.0",
+    "pymupdf>=2.2",
+    "pypdf-table-extraction>=1.0.2",
+    "pypdfium2>=5.15.2",
+    "tabula-py>=2.11.0",
+    "tesserocr>=2.13.0",
+]
