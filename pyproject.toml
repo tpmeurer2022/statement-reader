@@ -1,16 +1,28 @@
 [project]
 name = "doc-reader"
 version = "0.1.0"
-description = "Add your description here"
+description = "Extract transactions from Bank of America and Chase PDF statements to CSV"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
+    "pandas>=2.3.3",
+    "pymupdf>=1.28.2,<2",
+]
+
+[dependency-groups]
+build = [
+    "pyinstaller>=6.22.3",
+]
+experiments = [
     "matplotlib>=3.11.2",
     "opencv-python>=5.1.0.95",
     "pillow>=13.0.0",
-    "pymupdf>=2.2",
     "pypdf-table-extraction>=1.0.2",
     "pypdfium2>=5.15.2",
     "tabula-py>=2.11.0",
     "tesserocr>=2.13.0",
 ]
+
+[tool.uv]
+# keep the experiment libraries installed for local `uv run`; the app build skips them
+default-groups = ["experiments"]

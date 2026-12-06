@@ -1,0 +1,72 @@
+name: Build macOS app (Intel)
+
+on:
+  workflow_dispatch:          # run manually from the Actions tab
+  push:
+    tags: ["v*"]              # pushing a tag like v0.1.0 also publishes a GitHub release
+
+permissions:
+  contents: write             # needed only to create the release on tag pushes
+
+jobs:
+  build:
+    # Intel (x86_64) runner. GitHub supports Intel macOS runners until August 2027.
+    runs-on: macos-15-intel
+    env:
+      # Use the python.org-style framework Python from setup-python (includes Tk for the
+      # file dialog) instead of letting uv download its own interpreter.
+      UV_PYTHON_PREFERENCE: only-system
+      APP_ZIP: DocReader-macos-intel.zip
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version-file: .python-version
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Install app + build dependencies (skip the experiment libraries)
+        run: uv sync --locked --no-default-groups --group build
+
+      - name: Check interpreter is x86_64 with Tk
+        run: uv run --no-sync python -c "import platform, sys, tkinter; print(sys.version, platform.machine(), 'Tk', tkinter.TkVersion); assert platform.machine() == 'x86_64'"
+
+      - name: Build DocReader.app
+        run: uv run --no-sync pyinstaller --noconfirm --clean DocReader.spec
+
+      - name: Smoke test the built app
+        run: |
+          BIN=dist/DocReader.app/Contents/MacOS/DocReader
+          file "$BIN"
+          file "$BIN" | grep -q x86_64
+          # Real statements are not in the repo (private), so feed it a non-statement PDF:
+          # this exercises the bundled PyMuPDF + pandas and the CLI path end to end.
+          uv run --no-sync python -c "import pymupdf, sys; d = pymupdf.open(); d.new_page().insert_text((72, 72), 'hello'); d.save(sys.argv[1])" "$RUNNER_TEMP/blank.pdf"
+          set +e
+          "$BIN" "$RUNNER_TEMP/blank.pdf" 2> "$RUNNER_TEMP/err.txt"
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/err.txt"
+          test "$status" -eq 1
+          grep -q "not a recognized" "$RUNNER_TEMP/err.txt"
+
+      - name: Zip the app
+        # ditto keeps the bundle's symlinks and code signature intact (plain zip can break them)
+        run: ditto -c -k --keepParent dist/DocReader.app "$APP_ZIP"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DocReader-macos-intel
+          path: ${{ env.APP_ZIP }}
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
+            && gh release upload "$GITHUB_REF_NAME" "$APP_ZIP" --clobber \
+            || gh release create "$GITHUB_REF_NAME" "$APP_ZIP" --generate-notes
