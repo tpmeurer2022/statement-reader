@@ -13,28 +13,47 @@ jobs:
     # Intel (x86_64) runner. GitHub supports Intel macOS runners until August 2027.
     runs-on: macos-15-intel
     env:
-      # Use the python.org-style framework Python from setup-python (includes Tk for the
-      # file dialog) instead of letting uv download its own interpreter.
-      UV_PYTHON_PREFERENCE: only-system
+      # Oldest macOS the app must run on. The runner is macOS 15, so without this, pip/uv
+      # pick wheels built for newer systems (e.g. numpy's macosx_14_0 wheel) and the app
+      # silently fails to start on older Macs. Keep in sync with LSMinimumSystemVersion
+      # in DocReader.spec.
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+      # Official python.org installer: universal2 framework build with Tk, made to run on
+      # older macOS (setup-python's builds make no such promise). Keep the minor version in
+      # sync with .python-version.
+      PY_VERSION: "3.14.10"
+      PY_FRAMEWORK: /Library/Frameworks/Python.framework/Versions/3.14
+      UV_PYTHON_DOWNLOADS: never
       APP_ZIP: DocReader-macos-intel.zip
 
     steps:
       - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v6
-        with:
-          python-version-file: .python-version
+      - name: Install Python from python.org
+        run: |
+          curl -fsSLO "https://www.python.org/ftp/python/${PY_VERSION}/python-${PY_VERSION}-macos11.pkg"
+          sudo installer -pkg "python-${PY_VERSION}-macos11.pkg" -target /
+          "$PY_FRAMEWORK/bin/python3" --version
 
       - uses: astral-sh/setup-uv@v6
 
-      - name: Install app + build dependencies (skip the experiment libraries)
-        run: uv sync --locked --no-default-groups --group build
+      - name: Install app + build dependencies for macOS ${{ env.MACOSX_DEPLOYMENT_TARGET }}
+        # Install from the lock file, but choose wheels for the deployment target instead
+        # of for the runner's own macOS version. Skips the experiment libraries.
+        run: |
+          uv venv --python "$PY_FRAMEWORK/bin/python3"
+          uv export --locked --no-default-groups --group build --no-emit-project -o "$RUNNER_TEMP/requirements.txt"
+          uv pip install --python-platform x86_64-apple-darwin -r "$RUNNER_TEMP/requirements.txt"
+          uv pip list
 
       - name: Check interpreter is x86_64 with Tk
         run: uv run --no-sync python -c "import platform, sys, tkinter; print(sys.version, platform.machine(), 'Tk', tkinter.TkVersion); assert platform.machine() == 'x86_64'"
 
       - name: Build DocReader.app
         run: uv run --no-sync pyinstaller --noconfirm --clean DocReader.spec
+
+      - name: Check every binary in the app runs on macOS ${{ env.MACOSX_DEPLOYMENT_TARGET }}
+        run: uv run --no-sync python scripts/check_macos_min.py dist/DocReader.app "$MACOSX_DEPLOYMENT_TARGET"
 
       - name: Smoke test the built app
         run: |

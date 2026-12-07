@@ -46,6 +46,15 @@ uv sync --no-default-groups --group build
 uv run --no-sync pyinstaller --noconfirm --clean DocReader.spec   # -> dist/DocReader.app
 ```
 
+The app supports **macOS 11 (Big Sur) and later** on Intel Macs. The workflow installs
+Python from python.org and picks wheels for macOS 11 (`MACOSX_DEPLOYMENT_TARGET`), and
+`scripts/check_macos_min.py` fails the build if any binary in the app needs a newer macOS.
+To change the oldest supported version, update `MACOSX_DEPLOYMENT_TARGET` in the workflow
+and `LSMinimumSystemVersion` in `DocReader.spec` together.
+
+If the app shows an error or doesn't open, details are in `~/Library/Logs/DocReader.log`.
+Running `DocReader.app/Contents/MacOS/DocReader` from Terminal also prints errors.
+
 ### Opening the app the first time
 
 The app isn't signed with an Apple Developer ID, so macOS blocks it on first launch. Either:

@@ -40,6 +40,6 @@ if sys.platform == "darwin":
             "CFBundleDisplayName": "Doc Reader",
             "CFBundleShortVersionString": version,
             "NSHighResolutionCapable": True,
-            "LSMinimumSystemVersion": "10.15",
+            "LSMinimumSystemVersion": "11.0",  # keep in sync with MACOSX_DEPLOYMENT_TARGET in the workflow
         },
     )
